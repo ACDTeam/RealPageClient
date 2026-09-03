@@ -1,0 +1,17 @@
+{
+  "providerId": "Microsoft.Tools.ServiceModel.Svcutil",
+  "version": "8.0.0",
+  "options": {
+    "inputs": [
+      "https://onesite.realpage.com/webservices/pricingandavailability/service.asmx?WSDL"
+    ],
+    "internalTypeAccess": true,
+    "namespaceMappings": [
+      "*, Shane32.RealPageClient.Internal.PricingAndAvailability"
+    ],
+    "outputFile": "Reference.cs",
+    "serializerMode": "XmlSerializer",
+    "targetFramework": "netstandard2.0",
+    "typeReuseMode": "None"
+  }
+}

@@ -1,0 +1,30 @@
+name: Run code tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - develop
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+      - name: Use .NET Core SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          source-url: https://nuget.pkg.github.com/Shane32/index.json
+        env:
+          NUGET_AUTH_TOKEN: ${{secrets.GITHUB_TOKEN}}
+      - name: Install dependencies
+        run: dotnet restore
+      - name: Build solution [Release]
+        run: dotnet build --no-restore -c Release
+      - name: Build solution [Debug]
+        run: dotnet build --no-restore
+      - name: Test solution [Debug]
+        run: dotnet test --no-restore --no-build

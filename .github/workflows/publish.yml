@@ -51,10 +51,7 @@ jobs:
       - name: Publish Nuget packages to Nuget registry
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-        run: |
-          for package in out/*.nupkg; do
-            dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
-          done
+        run: dotnet nuget push "out/*" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
       - name: Upload nuget packages as release artifacts
         uses: actions/github-script@v9
         with:

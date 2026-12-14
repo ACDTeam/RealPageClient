@@ -5,7 +5,6 @@
     <Description>A .NET client for RealPage.</Description>
     <RootNamespace>Shane32.RealPageClient</RootNamespace>
     <IsPackable>true</IsPackable>
-    <PublishToNuGet>true</PublishToNuGet>
   </PropertyGroup>
 
   <ItemGroup>

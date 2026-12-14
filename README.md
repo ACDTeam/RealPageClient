@@ -124,8 +124,8 @@ The available command-line overrides are `--api-key`, `--pmc-id`, `--site-id`,
 
 ## Publishing
 
-To opt a packable project into the NuGet release workflow, add
-`<PublishToNuGet>true</PublishToNuGet>` to its project file.
+To opt a project into the NuGet release workflow, set
+`<IsPackable>true</IsPackable>` in its project file.
 
 Set the GitHub Actions variable `NUGET_USER` to the NuGet.org account username.
 For [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing),

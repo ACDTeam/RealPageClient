@@ -2,13 +2,6 @@ using System.ServiceModel;
 
 namespace Shane32.RealPageClient.Api;
 
-internal sealed record AvailableUnit(string UnitNumber, string FloorPlanCode, string? BuildingNumber);
-
-internal interface IAvailableUnitsSource
-{
-    Task<IReadOnlyList<AvailableUnit>> GetAsync(int propertyId, int pmcId, CancellationToken cancellationToken);
-}
-
 internal sealed class AvailableUnitsSource(RealPageClient client) : IAvailableUnitsSource
 {
     public async Task<IReadOnlyList<AvailableUnit>> GetAsync(int propertyId, int pmcId, CancellationToken cancellationToken)
@@ -37,8 +30,4 @@ internal sealed class AvailableUnitsSource(RealPageClient client) : IAvailableUn
             throw new RealPageUnavailableException();
         }
     }
-}
-
-internal sealed class RealPageUnavailableException : Exception
-{
 }

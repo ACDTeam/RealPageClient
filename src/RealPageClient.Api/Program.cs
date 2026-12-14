@@ -34,14 +34,14 @@ app.MapGet("/api/properties/{id}/units", async (
     string id,
     HttpContext context,
     CancellationToken cancellationToken) => {
-    context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.CacheControl = "no-store";
 
-    try {
-        var payload = await cache.GetAsync(id, cancellationToken);
-        return payload == null ? Results.NotFound() : Results.Text(payload, "application/json");
-    } catch (RealPageUnavailableException) {
-        return Results.Problem("RealPage availability is temporarily unavailable.", statusCode: StatusCodes.Status502BadGateway);
-    }
-});
+        try {
+            var payload = await cache.GetAsync(id, cancellationToken);
+            return payload == null ? Results.NotFound() : Results.Text(payload, "application/json");
+        } catch (RealPageUnavailableException) {
+            return Results.Problem("RealPage availability is temporarily unavailable.", statusCode: StatusCodes.Status502BadGateway);
+        }
+    });
 
 await app.RunAsync();

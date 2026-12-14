@@ -51,15 +51,15 @@ internal static class AvailabilityApplication
             AvailabilityCache cache,
             HttpContext context,
             CancellationToken cancellationToken) => {
-            context.Response.Headers.CacheControl = "no-store";
+                context.Response.Headers.CacheControl = "no-store";
 
-            try {
-                var payload = await cache.GetAsync(propertyId, cancellationToken);
-                return payload == null ? Results.NotFound() : Results.Text(payload, "application/json");
-            } catch (RealPageUnavailableException) {
-                return Results.Problem("RealPage availability is temporarily unavailable.", statusCode: StatusCodes.Status502BadGateway);
-            }
-        });
+                try {
+                    var payload = await cache.GetAsync(propertyId, cancellationToken);
+                    return payload == null ? Results.NotFound() : Results.Text(payload, "application/json");
+                } catch (RealPageUnavailableException) {
+                    return Results.Problem("RealPage availability is temporarily unavailable.", statusCode: StatusCodes.Status502BadGateway);
+                }
+            });
 
         return app;
     }

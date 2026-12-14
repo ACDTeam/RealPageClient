@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -12,38 +12,32 @@ namespace Shane32.RealPageClient.Api.Migrations
         {
             migrationBuilder.CreateTable(
                 name: "AllowedOrigins",
-                columns: table => new
-                {
+                columns: table => new {
                     Origin = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AllowedOrigins", x => x.Origin);
                 });
 
             migrationBuilder.CreateTable(
                 name: "AllowedProperties",
-                columns: table => new
-                {
+                columns: table => new {
                     PropertyId = table.Column<int>(type: "INTEGER", nullable: false),
                     PmcId = table.Column<int>(type: "INTEGER", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AllowedProperties", x => x.PropertyId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "UnitCaches",
-                columns: table => new
-                {
+                columns: table => new {
                     PropertyId = table.Column<int>(type: "INTEGER", nullable: false),
                     PmcId = table.Column<int>(type: "INTEGER", nullable: false),
                     FetchedUtcTicks = table.Column<long>(type: "INTEGER", nullable: false),
                     Payload = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_UnitCaches", x => x.PropertyId);
                     table.ForeignKey(
                         name: "FK_UnitCaches_AllowedProperties_PropertyId",

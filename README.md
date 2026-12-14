@@ -122,21 +122,6 @@ dotnet run --project samples/RealPageClient.Console -- --site-id 456
 The available command-line overrides are `--api-key`, `--pmc-id`, `--site-id`,
 `--endpoint`, and `--timeout`.
 
-## Publishing
-
-To opt a project into the NuGet release workflow, set
-`<IsPackable>true</IsPackable>` in its project file.
-
-Set the GitHub Actions variable `NUGET_USER` to the NuGet.org account username.
-For [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing),
-register a policy for owner `ACDTeam`, repository `RealPageClient`, workflow
-`publish.yml`, and environment `Production`. The policy must allow publishing
-a new package for the first release of `Shane32.RealPageClient`.
-
-Publish a GitHub release with a tag that matches the NuGet version, such as
-`1.0.0`. The workflow builds the solution, packs opted-in projects, and publishes
-the packages to NuGet.org and the GitHub release.
-
 ## 📄 License
 
 RealPageClient is licensed under the [MIT License](LICENSE).

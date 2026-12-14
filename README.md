@@ -124,7 +124,7 @@ The available command-line overrides are `--api-key`, `--pmc-id`, `--site-id`,
 
 ## Availability REST API
 
-The ASP.NET Core project at `src/RealPageClient.Api` serves `GET /api/properties/{propertyId}/units`.
+The ASP.NET Core project at `src/RealPageClient.Api` serves `GET /api/properties/{id}/units`.
 It returns a JSON array of units RealPage marks available.
 
 ```json
@@ -137,16 +137,18 @@ and an upstream availability failure returns `502`. The API accepts requests wit
 an `Origin` header, including same-origin browser requests and direct HTTP clients.
 CORS restricts browser origins. Direct HTTP clients can send their own `Origin` header.
 
-Configure exact browser origins and the RealPage site and property management company
-(PMC) IDs in `src/RealPageClient.Api/appsettings.json`. `PropertyId` is the RealPage Pricing
-and Availability **site ID** passed to `GetUnitListAsync`. Use the IDs provided for
-that API when wiring up a property.
+Configure exact browser origins and allowed properties in
+`src/RealPageClient.Api/appsettings.json`. Each property needs a unique,
+case-sensitive string `Id` for callers to use in the URL, such as
+`/api/properties/brush-watson/units`. Internally, `PropertyId` is the RealPage
+Pricing and Availability **site ID**, and `PmcId` is the property management
+company ID used in the RealPage request.
 
 ```json
 {
   "AvailabilityApi": {
     "AllowedOrigins": ["https://leasing.example.com", "http://localhost:5173"],
-    "AllowedProperties": [{ "PropertyId": 123, "PmcId": 456 }]
+    "AllowedProperties": [{ "Id": "brush-watson", "PropertyId": 123, "PmcId": 456 }]
   }
 }
 ```

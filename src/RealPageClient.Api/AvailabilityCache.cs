@@ -9,42 +9,42 @@ internal sealed class AvailabilityCache(
     TimeProvider timeProvider)
 {
     private static readonly TimeSpan _lifetime = TimeSpan.FromHours(4);
-    private readonly Dictionary<int, int> _allowedProperties = allowlist.GetAllowedProperties();
-    private readonly ConcurrentDictionary<int, CachedAvailability> _entries = new();
+    private readonly Dictionary<string, AllowlistConfiguration.AllowedProperty> _allowedProperties = allowlist.GetAllowedProperties();
+    private readonly ConcurrentDictionary<string, CachedAvailability> _entries = new(StringComparer.Ordinal);
 
     // A refresh lock is allocated only after the property passes the allowlist.
-    private readonly ConcurrentDictionary<int, SemaphoreSlim> _refreshLocks = new();
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _refreshLocks = new(StringComparer.Ordinal);
 
-    public async Task<string?> GetAsync(int propertyId, CancellationToken cancellationToken)
+    public async Task<string?> GetAsync(string id, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!_allowedProperties.TryGetValue(propertyId, out var pmcId))
+        if (!_allowedProperties.TryGetValue(id, out var property))
             return null;
 
-        var payload = ReadFresh(propertyId);
+        var payload = ReadFresh(id);
         if (payload != null)
             return payload;
 
-        var refreshLock = _refreshLocks.GetOrAdd(propertyId, static _ => new SemaphoreSlim(1, 1));
+        var refreshLock = _refreshLocks.GetOrAdd(id, static _ => new SemaphoreSlim(1, 1));
         await refreshLock.WaitAsync(cancellationToken);
         try {
-            payload = ReadFresh(propertyId);
+            payload = ReadFresh(id);
             if (payload != null)
                 return payload;
 
-            var units = await source.GetAsync(propertyId, pmcId, cancellationToken);
+            var units = await source.GetAsync(property.PropertyId, property.PmcId, cancellationToken);
             var fetchedAt = timeProvider.GetUtcNow();
             payload = JsonSerializer.Serialize(units, JsonSerializerOptions.Web);
-            _entries[propertyId] = new CachedAvailability(fetchedAt, payload);
+            _entries[id] = new CachedAvailability(fetchedAt, payload);
             return payload;
         } finally {
             refreshLock.Release();
         }
     }
 
-    private string? ReadFresh(int propertyId)
+    private string? ReadFresh(string id)
     {
-        if (!_entries.TryGetValue(propertyId, out var entry))
+        if (!_entries.TryGetValue(id, out var entry))
             return null;
 
         var age = timeProvider.GetUtcNow() - entry.FetchedAt;

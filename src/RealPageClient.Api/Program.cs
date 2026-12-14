@@ -30,14 +30,14 @@ app.Use(async (context, next) => {
 });
 app.UseCors(policy => policy.WithOrigins(allowedOrigins).WithMethods(HttpMethods.Get));
 
-app.MapGet("/api/properties/{propertyId:int:min(1)}/units", async (
-    int propertyId,
+app.MapGet("/api/properties/{id}/units", async (
+    string id,
     HttpContext context,
     CancellationToken cancellationToken) => {
     context.Response.Headers.CacheControl = "no-store";
 
     try {
-        var payload = await cache.GetAsync(propertyId, cancellationToken);
+        var payload = await cache.GetAsync(id, cancellationToken);
         return payload == null ? Results.NotFound() : Results.Text(payload, "application/json");
     } catch (RealPageUnavailableException) {
         return Results.Problem("RealPage availability is temporarily unavailable.", statusCode: StatusCodes.Status502BadGateway);

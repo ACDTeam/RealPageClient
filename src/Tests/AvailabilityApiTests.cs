@@ -13,7 +13,7 @@ public sealed class AvailabilityApiTests
 {
     private const string ORIGIN = "https://brushwatson.example";
     private const string OTHER_ORIGIN = "https://other.example";
-    private const string UNITS_PATH = "/api/properties/123/units";
+    private const string UNITS_PATH = "/api/properties/brush-watson/units";
 
     private readonly TestTimeProvider _time = new();
     private readonly TestSource _source = new();
@@ -24,12 +24,12 @@ public sealed class AvailabilityApiTests
         await using var factory = CreateFactory();
         using var client = factory.CreateClient();
         using var forbiddenOrigin = await GetAsync(client, UNITS_PATH, OTHER_ORIGIN);
-        using var forbiddenProperty = await GetAsync(client, "/api/properties/321/units", ORIGIN);
-        using var invalidProperty = await GetAsync(client, "/api/properties/0/units", ORIGIN);
+        using var unknownProperty = await GetAsync(client, "/api/properties/unknown/units", ORIGIN);
+        using var internalPropertyId = await GetAsync(client, "/api/properties/123/units", ORIGIN);
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenOrigin.StatusCode);
         Assert.False(forbiddenOrigin.Headers.Contains("Access-Control-Allow-Origin"));
-        Assert.Equal(HttpStatusCode.NotFound, forbiddenProperty.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, invalidProperty.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknownProperty.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, internalPropertyId.StatusCode);
         Assert.Equal(0, _source.Calls);
 
         using var preflight = new HttpRequestMessage(HttpMethod.Options, UNITS_PATH);
@@ -51,6 +51,14 @@ public sealed class AvailabilityApiTests
         Assert.Equal(JsonValueKind.Null, unit.GetProperty("buildingNumber").ValueKind);
         Assert.Equal(3, unit.EnumerateObject().Count());
         Assert.Equal(1, _source.Calls);
+        Assert.Equal(123, _source.LastPropertyId);
+        Assert.Equal(42, _source.LastPmcId);
+
+        using var otherProperty = await GetAsync(client, "/api/properties/other-property/units", ORIGIN);
+        Assert.Equal(HttpStatusCode.OK, otherProperty.StatusCode);
+        Assert.Equal(2, _source.Calls);
+        Assert.Equal(123, _source.LastPropertyId);
+        Assert.Equal(67, _source.LastPmcId);
     }
 
     [Fact]
@@ -134,8 +142,12 @@ public sealed class AvailabilityApiTests
         };
 
         if (pmcId != null) {
+            settings["AvailabilityApi:AllowedProperties:0:Id"] = "brush-watson";
             settings["AvailabilityApi:AllowedProperties:0:PropertyId"] = "123";
             settings["AvailabilityApi:AllowedProperties:0:PmcId"] = pmcId;
+            settings["AvailabilityApi:AllowedProperties:1:Id"] = "other-property";
+            settings["AvailabilityApi:AllowedProperties:1:PropertyId"] = "123";
+            settings["AvailabilityApi:AllowedProperties:1:PmcId"] = "67";
         }
 
         return new AvailabilityApiFactory(settings, _source, _time);
@@ -174,12 +186,14 @@ public sealed class AvailabilityApiTests
         private int _calls;
 
         public int Calls => Volatile.Read(ref _calls);
+        public int LastPropertyId { get; private set; }
         public int LastPmcId { get; private set; }
         public bool Fail { get; set; }
 
         public async Task<IReadOnlyList<AvailableUnit>> GetAsync(int propertyId, int pmcId, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _calls);
+            LastPropertyId = propertyId;
             LastPmcId = pmcId;
             await Task.Delay(25, cancellationToken);
             if (Fail)

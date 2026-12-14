@@ -1,0 +1,187 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Shane32.RealPageClient.Api;
+
+namespace Shane32.RealPageClient.Tests;
+
+public sealed class AvailabilityApiTests : IDisposable
+{
+    private const string ORIGIN = "https://brushwatson.example";
+    private const string OTHER_ORIGIN = "https://other.example";
+    private const string UNITS_PATH = "/api/properties/123/units";
+
+    private readonly string _databasePath = Path.GetTempFileName();
+    private readonly TestTimeProvider _time = new();
+    private readonly TestSource _source = new();
+
+    [Fact]
+    public async Task EnforcesAllowlistsAndServesOnlyPublicUnitFields()
+    {
+        await using var app = await StartAsync();
+        using var client = app.GetTestClient();
+        using var forbiddenOrigin = await GetAsync(client, UNITS_PATH, OTHER_ORIGIN);
+        using var forbiddenProperty = await GetAsync(client, "/api/properties/321/units", ORIGIN);
+        using var invalidProperty = await GetAsync(client, "/api/properties/0/units", ORIGIN);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenOrigin.StatusCode);
+        Assert.False(forbiddenOrigin.Headers.Contains("Access-Control-Allow-Origin"));
+        Assert.Equal(HttpStatusCode.NotFound, forbiddenProperty.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, invalidProperty.StatusCode);
+        Assert.Equal(0, _source.Calls);
+
+        using var preflight = new HttpRequestMessage(HttpMethod.Options, UNITS_PATH);
+        preflight.Headers.Add("Origin", ORIGIN);
+        preflight.Headers.Add("Access-Control-Request-Method", "GET");
+        using var allowedPreflight = await client.SendAsync(preflight);
+        Assert.Equal(ORIGIN, Assert.Single(allowedPreflight.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.Equal(0, _source.Calls);
+
+        using var available = await GetAsync(client, UNITS_PATH, ORIGIN);
+        Assert.Equal(HttpStatusCode.OK, available.StatusCode);
+        Assert.Equal(ORIGIN, Assert.Single(available.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.True(available.Headers.CacheControl?.NoStore);
+        using var json = JsonDocument.Parse(await available.Content.ReadAsStringAsync());
+        var entries = json.RootElement.EnumerateArray().ToArray();
+        var unit = Assert.Single(entries);
+        Assert.Equal("101", unit.GetProperty("unitNumber").GetString());
+        Assert.Equal("AA", unit.GetProperty("floorPlanCode").GetString());
+        Assert.Equal(JsonValueKind.Null, unit.GetProperty("buildingNumber").ValueKind);
+        Assert.Equal(3, unit.EnumerateObject().Count());
+        Assert.Equal(1, _source.Calls);
+    }
+
+    [Fact]
+    public async Task CoalescesConcurrentRefreshesAndExpiresAtFourHours()
+    {
+        await using var app = await StartAsync();
+        using var client = app.GetTestClient();
+        var requests = Enumerable.Range(0, 8).Select(_ => client.GetAsync(UNITS_PATH)).ToArray();
+        foreach (var response in await Task.WhenAll(requests)) {
+            using (response) {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            }
+        }
+
+        Assert.Equal(1, _source.Calls);
+        _time.Now += TimeSpan.FromHours(4) - TimeSpan.FromTicks(1);
+        using var stillFresh = await client.GetAsync(UNITS_PATH);
+        Assert.Equal(HttpStatusCode.OK, stillFresh.StatusCode);
+        Assert.Equal(1, _source.Calls);
+
+        _time.Now += TimeSpan.FromTicks(1);
+        _source.Fail = true;
+        using var failed = await client.GetAsync(UNITS_PATH);
+        Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
+        Assert.Equal(2, _source.Calls);
+
+        _source.Fail = false;
+        using var recovered = await client.GetAsync(UNITS_PATH);
+        Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
+        Assert.Equal(3, _source.Calls);
+    }
+
+    [Fact]
+    public async Task KeepsFreshCacheAcrossRestartsAndAppliesAllowlistChanges()
+    {
+        await using (var app = await StartAsync()) {
+            using var client = app.GetTestClient();
+            using var response = await client.GetAsync(UNITS_PATH);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        await using (var app = await StartAsync()) {
+            using var client = app.GetTestClient();
+            using var response = await client.GetAsync(UNITS_PATH);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(1, _source.Calls);
+        }
+
+        await using (var app = await StartAsync(OTHER_ORIGIN, "45")) {
+            using var client = app.GetTestClient();
+            using var removedOrigin = await GetAsync(client, UNITS_PATH, ORIGIN);
+            using var newOrigin = await GetAsync(client, UNITS_PATH, OTHER_ORIGIN);
+            Assert.Equal(HttpStatusCode.Forbidden, removedOrigin.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, newOrigin.StatusCode);
+            Assert.Equal(2, _source.Calls);
+            Assert.Equal(45, _source.LastPmcId);
+        }
+
+        await using (var app = await StartAsync(pmcId: null)) {
+            using var client = app.GetTestClient();
+            using var removedProperty = await client.GetAsync(UNITS_PATH);
+            Assert.Equal(HttpStatusCode.NotFound, removedProperty.StatusCode);
+            Assert.Equal(2, _source.Calls);
+        }
+
+        await using (var app = await StartAsync(OTHER_ORIGIN, "45")) {
+            using var client = app.GetTestClient();
+            using var restoredProperty = await client.GetAsync(UNITS_PATH);
+            Assert.Equal(HttpStatusCode.OK, restoredProperty.StatusCode);
+            Assert.Equal(3, _source.Calls);
+        }
+    }
+
+    public void Dispose() => File.Delete(_databasePath);
+
+    private async Task<WebApplication> StartAsync(string origin = ORIGIN, string? pmcId = "42")
+    {
+        var database = new SqliteConnectionStringBuilder { DataSource = _databasePath, Pooling = false };
+        var settings = new Dictionary<string, string?> {
+            ["ConnectionStrings:AvailabilityCache"] = database.ToString(),
+            ["AvailabilityApi:AllowedOrigins:0"] = origin,
+            ["RealPage:ApiKey"] = "unused-test-key",
+        };
+
+        if (pmcId != null) {
+            settings["AvailabilityApi:AllowedProperties:0:PropertyId"] = "123";
+            settings["AvailabilityApi:AllowedProperties:0:PmcId"] = pmcId;
+        }
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.WebHost.UseTestServer();
+        builder.Services.AddSingleton<IAvailableUnitsSource>(_source);
+        builder.Services.AddSingleton<TimeProvider>(_time);
+
+        var app = await AvailabilityApplication.BuildAsync(builder);
+        await app.StartAsync();
+        return app;
+    }
+
+    private static async Task<HttpResponseMessage> GetAsync(HttpClient client, string path, string origin)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("Origin", origin);
+        return await client.SendAsync(request);
+    }
+
+    private sealed class TestTimeProvider : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class TestSource : IAvailableUnitsSource
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+        public int LastPmcId { get; private set; }
+        public bool Fail { get; set; }
+
+        public async Task<IReadOnlyList<AvailableUnit>> GetAsync(int propertyId, int pmcId, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _calls);
+            LastPmcId = pmcId;
+            await Task.Delay(25, cancellationToken);
+            if (Fail)
+                throw new RealPageUnavailableException();
+
+            return [new AvailableUnit("101", "AA", null)];
+        }
+    }
+}

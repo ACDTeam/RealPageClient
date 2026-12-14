@@ -122,6 +122,52 @@ dotnet run --project samples/RealPageClient.Console -- --site-id 456
 The available command-line overrides are `--api-key`, `--pmc-id`, `--site-id`,
 `--endpoint`, and `--timeout`.
 
+## Availability REST API
+
+The ASP.NET Core project at `src/RealPageClient.Api` serves `GET /api/properties/{propertyId}/units`.
+It returns a JSON array of units RealPage marks available.
+
+```json
+[{ "unitNumber": "215", "floorPlanCode": "SM", "buildingNumber": "434" }]
+```
+
+`buildingNumber` is `null` when RealPage omits it. A property with no available units returns `[]`.
+An unlisted property returns `404`, a request with an unlisted `Origin` returns `403`,
+and an upstream availability failure returns `502`. The API accepts requests without
+an `Origin` header, including same-origin browser requests and direct HTTP clients.
+CORS restricts browser origins. Direct HTTP clients can send their own `Origin` header.
+
+Configure exact browser origins and the RealPage site and property management company
+(PMC) IDs in the API's ASP.NET configuration. `PropertyId` is the RealPage Pricing
+and Availability **site ID** passed to `GetUnitListAsync`. Use the IDs provided for
+that API when wiring up a property.
+
+```json
+{
+  "AvailabilityApi": {
+    "AllowedOrigins": ["https://leasing.example.com", "http://localhost:5173"],
+    "AllowedProperties": [{ "PropertyId": 123, "PmcId": 456 }]
+  }
+}
+```
+
+For deployment, set `RealPage__ApiKey` through the host's secret configuration.
+For local development, set the API key in .NET user secrets before running the server.
+
+```shell
+dotnet user-secrets --project src/RealPageClient.Api set "RealPage:ApiKey" "your-api-key"
+dotnet run --project src/RealPageClient.Api -e ASPNETCORE_ENVIRONMENT=Development
+```
+
+The server applies EF Core migrations and synchronizes the configured allowlists
+into SQLite at startup. Update the configuration and restart to add or revoke
+access. Removing a property or changing its PMC ID removes its cached data.
+The response cache persists across restarts and expires four hours after a
+successful fetch. An expired entry requires a successful refresh before the API
+can serve data. Set `ConnectionStrings__AvailabilityCache` to use a persistent
+SQLite file on the server, for example `Data Source=/data/availability.db`. The
+default SQLite file is `availability.db` in the API's content root.
+
 ## 📄 License
 
 RealPageClient is licensed under the [MIT License](LICENSE).

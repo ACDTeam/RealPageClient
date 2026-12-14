@@ -1,0 +1,7 @@
+<Project>
+
+  <PropertyGroup Condition="'$(PackForNuGetPublish)' == 'true' and '$(PublishToNuGet)' != 'true'">
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

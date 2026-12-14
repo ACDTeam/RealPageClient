@@ -138,7 +138,7 @@ an `Origin` header, including same-origin browser requests and direct HTTP clien
 CORS restricts browser origins. Direct HTTP clients can send their own `Origin` header.
 
 Configure exact browser origins and the RealPage site and property management company
-(PMC) IDs in the API's ASP.NET configuration. `PropertyId` is the RealPage Pricing
+(PMC) IDs in `src/RealPageClient.Api/appsettings.json`. `PropertyId` is the RealPage Pricing
 and Availability **site ID** passed to `GetUnitListAsync`. Use the IDs provided for
 that API when wiring up a property.
 
@@ -151,22 +151,18 @@ that API when wiring up a property.
 }
 ```
 
-For deployment, set `RealPage__ApiKey` through the host's secret configuration.
-For local development, set the API key in .NET user secrets before running the server.
+Set `RealPage__ApiKey` through the host's secret configuration. For local development,
+set the API key in .NET user secrets before running the server.
 
 ```shell
 dotnet user-secrets --project src/RealPageClient.Api set "RealPage:ApiKey" "your-api-key"
 dotnet run --project src/RealPageClient.Api -e ASPNETCORE_ENVIRONMENT=Development
 ```
 
-The server applies EF Core migrations and synchronizes the configured allowlists
-into SQLite at startup. Update the configuration and restart to add or revoke
-access. Removing a property or changing its PMC ID removes its cached data.
-The response cache persists across restarts and expires four hours after a
-successful fetch. An expired entry requires a successful refresh before the API
-can serve data. Set `ConnectionStrings__AvailabilityCache` to use a persistent
-SQLite file on the server, for example `Data Source=/data/availability.db`. The
-default SQLite file is `availability.db` in the API's content root.
+The server loads the allowlists at startup. Update the configuration and restart
+to add or revoke access. Each API instance caches RealPage responses in memory
+for four hours after a successful fetch. The cache starts empty after a restart,
+and an expired entry requires a successful refresh before the API can serve data.
 
 ## 📄 License
 

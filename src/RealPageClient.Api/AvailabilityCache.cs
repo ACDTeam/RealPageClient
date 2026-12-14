@@ -1,62 +1,55 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 
 namespace Shane32.RealPageClient.Api;
 
 internal sealed class AvailabilityCache(
-    IDbContextFactory<AvailabilityDatabase> databases,
+    AllowlistConfiguration allowlist,
     IAvailableUnitsSource source,
     TimeProvider timeProvider)
 {
     private static readonly TimeSpan _lifetime = TimeSpan.FromHours(4);
+    private readonly Dictionary<int, int> _allowedProperties = allowlist.GetAllowedProperties();
+    private readonly ConcurrentDictionary<int, CachedAvailability> _entries = new();
 
     // A refresh lock is allocated only after the property passes the allowlist.
     private readonly ConcurrentDictionary<int, SemaphoreSlim> _refreshLocks = new();
 
     public async Task<string?> GetAsync(int propertyId, CancellationToken cancellationToken)
     {
-        await using var database = await databases.CreateDbContextAsync(cancellationToken);
-        var property = await database.AllowedProperties.AsNoTracking()
-            .SingleOrDefaultAsync(entry => entry.PropertyId == propertyId, cancellationToken);
-        if (property == null)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_allowedProperties.TryGetValue(propertyId, out var pmcId))
             return null;
 
-        var payload = await ReadFreshAsync(database, property, cancellationToken);
+        var payload = ReadFresh(propertyId);
         if (payload != null)
             return payload;
 
         var refreshLock = _refreshLocks.GetOrAdd(propertyId, static _ => new SemaphoreSlim(1, 1));
         await refreshLock.WaitAsync(cancellationToken);
         try {
-            payload = await ReadFreshAsync(database, property, cancellationToken);
+            payload = ReadFresh(propertyId);
             if (payload != null)
                 return payload;
 
-            var units = await source.GetAsync(propertyId, property.PmcId, cancellationToken);
-            var fetchedUtcTicks = timeProvider.GetUtcNow().UtcTicks;
+            var units = await source.GetAsync(propertyId, pmcId, cancellationToken);
+            var fetchedAt = timeProvider.GetUtcNow();
             payload = JsonSerializer.Serialize(units, JsonSerializerOptions.Web);
-
-            await database.Database.ExecuteSqlAsync($"""
-                INSERT INTO UnitCaches (PropertyId, PmcId, FetchedUtcTicks, Payload)
-                VALUES ({propertyId}, {property.PmcId}, {fetchedUtcTicks}, {payload})
-                ON CONFLICT(PropertyId) DO UPDATE SET
-                  PmcId = excluded.PmcId, FetchedUtcTicks = excluded.FetchedUtcTicks, Payload = excluded.Payload;
-                """, cancellationToken);
-
+            _entries[propertyId] = new CachedAvailability(fetchedAt, payload);
             return payload;
         } finally {
             refreshLock.Release();
         }
     }
 
-    private Task<string?> ReadFreshAsync(AvailabilityDatabase database, AllowedProperty property, CancellationToken cancellationToken)
+    private string? ReadFresh(int propertyId)
     {
-        var now = timeProvider.GetUtcNow();
-        return database.UnitCaches
-            .Where(entry => entry.PropertyId == property.PropertyId && entry.PmcId == property.PmcId &&
-                entry.FetchedUtcTicks > now.UtcTicks - _lifetime.Ticks && entry.FetchedUtcTicks <= now.UtcTicks)
-            .Select(entry => entry.Payload)
-            .SingleOrDefaultAsync(cancellationToken);
+        if (!_entries.TryGetValue(propertyId, out var entry))
+            return null;
+
+        var age = timeProvider.GetUtcNow() - entry.FetchedAt;
+        return age >= TimeSpan.Zero && age < _lifetime ? entry.Payload : null;
     }
+
+    private sealed record CachedAvailability(DateTimeOffset FetchedAt, string Payload);
 }

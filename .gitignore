@@ -338,6 +338,3 @@ ASALocalRun/
 
 # BeatPulse healthcheck temp database
 healthchecksdb
-
-# RealPage availability API local SQLite database
-/src/RealPageClient.Api/availability.db*

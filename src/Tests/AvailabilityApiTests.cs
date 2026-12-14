@@ -1,29 +1,28 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Shane32.RealPageClient.Api;
 
 namespace Shane32.RealPageClient.Tests;
 
-public sealed class AvailabilityApiTests : IDisposable
+public sealed class AvailabilityApiTests
 {
     private const string ORIGIN = "https://brushwatson.example";
     private const string OTHER_ORIGIN = "https://other.example";
     private const string UNITS_PATH = "/api/properties/123/units";
 
-    private readonly string _databasePath = Path.GetTempFileName();
     private readonly TestTimeProvider _time = new();
     private readonly TestSource _source = new();
 
     [Fact]
     public async Task EnforcesAllowlistsAndServesOnlyPublicUnitFields()
     {
-        await using var app = await StartAsync();
-        using var client = app.GetTestClient();
+        await using var factory = CreateFactory();
+        using var client = factory.CreateClient();
         using var forbiddenOrigin = await GetAsync(client, UNITS_PATH, OTHER_ORIGIN);
         using var forbiddenProperty = await GetAsync(client, "/api/properties/321/units", ORIGIN);
         using var invalidProperty = await GetAsync(client, "/api/properties/0/units", ORIGIN);
@@ -57,8 +56,8 @@ public sealed class AvailabilityApiTests : IDisposable
     [Fact]
     public async Task CoalescesConcurrentRefreshesAndExpiresAtFourHours()
     {
-        await using var app = await StartAsync();
-        using var client = app.GetTestClient();
+        await using var factory = CreateFactory();
+        using var client = factory.CreateClient();
         var requests = Enumerable.Range(0, 8).Select(_ => client.GetAsync(UNITS_PATH)).ToArray();
         foreach (var response in await Task.WhenAll(requests)) {
             using (response) {
@@ -85,53 +84,51 @@ public sealed class AvailabilityApiTests : IDisposable
     }
 
     [Fact]
-    public async Task KeepsFreshCacheAcrossRestartsAndAppliesAllowlistChanges()
+    public async Task ClearsCacheAcrossRestartsAndAppliesAllowlistChanges()
     {
-        await using (var app = await StartAsync()) {
-            using var client = app.GetTestClient();
-            using var response = await client.GetAsync(UNITS_PATH);
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        }
-
-        await using (var app = await StartAsync()) {
-            using var client = app.GetTestClient();
+        await using (var factory = CreateFactory()) {
+            using var client = factory.CreateClient();
             using var response = await client.GetAsync(UNITS_PATH);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(1, _source.Calls);
+            Assert.Equal(42, _source.LastPmcId);
         }
 
-        await using (var app = await StartAsync(OTHER_ORIGIN, "45")) {
-            using var client = app.GetTestClient();
+        await using (var factory = CreateFactory()) {
+            using var client = factory.CreateClient();
+            using var response = await client.GetAsync(UNITS_PATH);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(2, _source.Calls);
+        }
+
+        await using (var factory = CreateFactory(OTHER_ORIGIN, "45")) {
+            using var client = factory.CreateClient();
             using var removedOrigin = await GetAsync(client, UNITS_PATH, ORIGIN);
             using var newOrigin = await GetAsync(client, UNITS_PATH, OTHER_ORIGIN);
             Assert.Equal(HttpStatusCode.Forbidden, removedOrigin.StatusCode);
             Assert.Equal(HttpStatusCode.OK, newOrigin.StatusCode);
-            Assert.Equal(2, _source.Calls);
+            Assert.Equal(3, _source.Calls);
             Assert.Equal(45, _source.LastPmcId);
         }
 
-        await using (var app = await StartAsync(pmcId: null)) {
-            using var client = app.GetTestClient();
+        await using (var factory = CreateFactory(pmcId: null)) {
+            using var client = factory.CreateClient();
             using var removedProperty = await client.GetAsync(UNITS_PATH);
             Assert.Equal(HttpStatusCode.NotFound, removedProperty.StatusCode);
-            Assert.Equal(2, _source.Calls);
+            Assert.Equal(3, _source.Calls);
         }
 
-        await using (var app = await StartAsync(OTHER_ORIGIN, "45")) {
-            using var client = app.GetTestClient();
+        await using (var factory = CreateFactory(OTHER_ORIGIN, "45")) {
+            using var client = factory.CreateClient();
             using var restoredProperty = await client.GetAsync(UNITS_PATH);
             Assert.Equal(HttpStatusCode.OK, restoredProperty.StatusCode);
-            Assert.Equal(3, _source.Calls);
+            Assert.Equal(4, _source.Calls);
         }
     }
 
-    public void Dispose() => File.Delete(_databasePath);
-
-    private async Task<WebApplication> StartAsync(string origin = ORIGIN, string? pmcId = "42")
+    private WebApplicationFactory<IAvailableUnitsSource> CreateFactory(string origin = ORIGIN, string? pmcId = "42")
     {
-        var database = new SqliteConnectionStringBuilder { DataSource = _databasePath, Pooling = false };
         var settings = new Dictionary<string, string?> {
-            ["ConnectionStrings:AvailabilityCache"] = database.ToString(),
             ["AvailabilityApi:AllowedOrigins:0"] = origin,
             ["RealPage:ApiKey"] = "unused-test-key",
         };
@@ -141,15 +138,22 @@ public sealed class AvailabilityApiTests : IDisposable
             settings["AvailabilityApi:AllowedProperties:0:PmcId"] = pmcId;
         }
 
-        var builder = WebApplication.CreateBuilder();
-        builder.Configuration.AddInMemoryCollection(settings);
-        builder.WebHost.UseTestServer();
-        builder.Services.AddSingleton<IAvailableUnitsSource>(_source);
-        builder.Services.AddSingleton<TimeProvider>(_time);
+        return new AvailabilityApiFactory(settings, _source, _time);
+    }
 
-        var app = await AvailabilityApplication.BuildAsync(builder);
-        await app.StartAsync();
-        return app;
+    private sealed class AvailabilityApiFactory(
+        Dictionary<string, string?> settings,
+        IAvailableUnitsSource source,
+        TimeProvider time) : WebApplicationFactory<IAvailableUnitsSource>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(settings));
+            builder.ConfigureTestServices(services => {
+                services.AddSingleton(source);
+                services.AddSingleton(time);
+            });
+        }
     }
 
     private static async Task<HttpResponseMessage> GetAsync(HttpClient client, string path, string origin)

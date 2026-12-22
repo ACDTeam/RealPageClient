@@ -8,12 +8,8 @@ internal sealed class RealPageClientOptionsValidator : IValidateOptions<RealPage
     {
         var failures = new List<string>();
 
-        if (options.Endpoint == null) {
-            failures.Add($"{nameof(RealPageClientOptions.Endpoint)} is required.");
-        } else if (!options.Endpoint.IsAbsoluteUri ||
-              (options.Endpoint.Scheme != Uri.UriSchemeHttp && options.Endpoint.Scheme != Uri.UriSchemeHttps)) {
-            failures.Add($"{nameof(RealPageClientOptions.Endpoint)} must be an absolute HTTP or HTTPS URI.");
-        }
+        ValidateEndpoint(failures, options.Endpoint, nameof(RealPageClientOptions.Endpoint));
+        ValidateEndpoint(failures, options.ProspectManagementEndpoint, nameof(RealPageClientOptions.ProspectManagementEndpoint));
 
         if (string.IsNullOrWhiteSpace(options.ApiKey))
             failures.Add($"{nameof(RealPageClientOptions.ApiKey)} is required.");
@@ -23,5 +19,14 @@ internal sealed class RealPageClientOptionsValidator : IValidateOptions<RealPage
         return failures.Count == 0
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static void ValidateEndpoint(List<string> failures, Uri? endpoint, string name)
+    {
+        if (endpoint == null) {
+            failures.Add($"{name} is required.");
+        } else if (!endpoint.IsAbsoluteUri || (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps)) {
+            failures.Add($"{name} must be an absolute HTTP or HTTPS URI.");
+        }
     }
 }

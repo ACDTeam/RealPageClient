@@ -2,9 +2,9 @@
 
 [![NuGet](https://img.shields.io/nuget/v/Shane32.RealPageClient.svg)](https://www.nuget.org/packages/Shane32.RealPageClient)
 
-A .NET client for the RealPage Pricing and Availability API. The package exposes
-library-owned models and asynchronous methods with cancellation support while
-keeping the generated SOAP proxy internal.
+A .NET client for RealPage pricing, availability, and property vacancy. The
+package exposes library-owned models and asynchronous methods with cancellation
+support.
 
 ## 📦 Installation
 
@@ -58,16 +58,17 @@ public sealed class PropertyController(RealPageClient realPageClient) : Controll
         [FromQuery] decimal? maxRent,
         CancellationToken cancellationToken)
     {
-        // Fetch all units for the site
+        // Fetch the site's unit listings
         var units = await realPageClient.GetUnitListAsync(
             cancellationToken: cancellationToken);
 
         // Filter to available units matching criteria
         var availableUnits = units
-            .Where(u => u.UnitAvailableDate <= DateTime.Today)
-            .Where(u => !minBedrooms.HasValue || u.UnitBedrooms >= minBedrooms)
-            .Where(u => !maxRent.HasValue || u.UnitRent <= maxRent)
-            .OrderBy(u => u.UnitRent)
+            .Where(u => u.Availability?.IsAvailable == true)
+            .Where(u => DateTime.TryParse(u.Availability?.AvailableDate, out var date) && date <= DateTime.Today)
+            .Where(u => !minBedrooms.HasValue || (int.TryParse(u.Details?.Bedrooms, out var bedrooms) && bedrooms >= minBedrooms.Value))
+            .Where(u => !maxRent.HasValue || u.BaseRentAmount <= maxRent.Value)
+            .OrderBy(u => u.BaseRentAmount)
             .ToList();
 
         return Ok(availableUnits);
@@ -104,6 +105,35 @@ Available criteria names include: `BuildingID`, `BuildingNumber`, `DateNeeded`,
 `FloorLevel`, `FloorPlanGroupID`, `FloorPlanID`, `FloorPlanCode`, `LeaseTermID`,
 `LeaseTerm`, `NumberBathrooms`, `NumberBedrooms`, `PriceRangeID`, `UnitID`,
 `UnitNumber`, and `LimitResults`.
+
+### Property vacancy
+
+```csharp
+var vacancy = await realPageClient.GetPropertyVacancyAsync(
+    cancellationToken: cancellationToken);
+
+var percent = vacancy.VacancyPercentage; // 12.5 means 12.5%.
+```
+
+This method uses the configured API key and site and PMC IDs, with optional
+per-call ID overrides. It requires access to RealPage Prospect Management for
+the site. `RealPage:ProspectManagementEndpoint` overrides the default service
+URL. [RealPage API access and authentication](https://www.realpage.com/lp/online-data-exchange-migration/assets/Registered_Vendor_Technical_Specifications.pdf#page=2)
+
+The percentage is the share of units in the returned property inventory that
+RealPage marks as physically vacant. `TotalUnitCount` includes every returned
+unit, including non-revenue units. `VacantUnitCount` counts units with `VacantBit`
+set, regardless of leasing availability or reservation status. The percentage
+is `null` when the inventory is empty or `UnknownVacancyUnitCount` is greater
+than zero. Accurate property-wide reporting depends on the service returning the
+complete inventory. [RealPage GetUnitsByProperty response](https://api.realpage.com/os-lr/webservices/prospectmanagement/service.asmx?op=GetUnitsByProperty)
+
+### Applicant waitlists
+
+OneSite offers applicant waitlist reports. A waitlist percentage needs a source
+for active waitlisted applicants and a defined denominator, such as all active
+applicants for the same property and program. The client's SOAP operations
+provide unit and pricing data. [OneSite Affordable Waitlist](https://www.realpage.com/markets/affordable-housing/property-operations/) · [OneSite report catalog](https://propexo.com/connect/integrations/realpage/)
 
 ## 🧪 Console test application
 

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using PublicListCriterion = global::Shane32.RealPageClient.Models.ListCriterion;
 using PublicOptions = global::Shane32.RealPageClient.RealPageClientOptions;
 using PublicUnitListCriteria = global::Shane32.RealPageClient.Models.UnitListCriteria;
+using PublicUnitListCriteriaName = global::Shane32.RealPageClient.Models.UnitListCriteriaName;
 
 namespace Shane32.RealPageClient.Internal.PricingAndAvailability;
 
@@ -97,15 +98,20 @@ internal sealed class ServiceSoapClientFactory
         }).ToArray();
     }
 
-    public static ListCriterion[]? CreateUnitListCriteria(
+    public static ListCriterion[] CreateUnitListCriteria(
         IEnumerable<PublicUnitListCriteria>? criteria,
         int siteId,
         int pmcId)
     {
-        if (criteria == null)
-            return null;
+        var unitCriteria = criteria?.ToList() ?? new List<PublicUnitListCriteria>();
+        if (!unitCriteria.Any(item => item.Name == PublicUnitListCriteriaName.LimitResults)) {
+            unitCriteria.Add(new PublicUnitListCriteria {
+                Name = PublicUnitListCriteriaName.LimitResults,
+                SingleValue = "False",
+            });
+        }
 
-        return criteria.Select(item => new ListCriterion {
+        return unitCriteria.Select(item => new ListCriterion {
             MaxValue = item.MaxValue,
             MinValue = item.MinValue,
             Name = item.Name.ToString(),

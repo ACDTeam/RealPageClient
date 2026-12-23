@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Shane32.RealPageClient;
 using Shane32.RealPageClient.Internal.PricingAndAvailability;
+using Shane32.RealPageClient.Models;
 using PublicRealPageClient = global::Shane32.RealPageClient.RealPageClient;
 using Soap = global::Shane32.RealPageClient.Internal.PricingAndAvailability;
 
@@ -39,6 +40,42 @@ public class RealPageClientTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(
                 () => service.GetUnitListAsync(cancellationToken: cancellationToken));
         }
+    }
+
+    [Fact]
+    public void Unit_list_without_criteria_disables_the_RealPage_result_cap()
+    {
+        var criterion = Assert.Single(ServiceSoapClientFactory.CreateUnitListCriteria(null, siteId: 123, pmcId: 456));
+
+        Assert.Equal("LimitResults", criterion.Name);
+        Assert.Equal("False", criterion.SingleValue);
+        Assert.Equal(123, criterion.SiteID);
+        Assert.Equal(456, criterion.PmcID);
+    }
+
+    [Theory]
+    [InlineData(null, "False")]
+    [InlineData("True", "True")]
+    [InlineData("False", "False")]
+    public void Unit_list_preserves_filters_and_an_explicit_result_cap(string? suppliedCap, string expectedCap)
+    {
+        var criteria = new List<UnitListCriteria> {
+            new UnitListCriteria { Name = UnitListCriteriaName.NumberBedrooms, SingleValue = "2" },
+        };
+        if (suppliedCap != null)
+            criteria.Add(new UnitListCriteria { Name = UnitListCriteriaName.LimitResults, SingleValue = suppliedCap });
+
+        var result = ServiceSoapClientFactory.CreateUnitListCriteria(criteria, siteId: 123, pmcId: 456);
+
+        Assert.Collection(result,
+            criterion => {
+                Assert.Equal("NumberBedrooms", criterion.Name);
+                Assert.Equal("2", criterion.SingleValue);
+            },
+            criterion => {
+                Assert.Equal("LimitResults", criterion.Name);
+                Assert.Equal(expectedCap, criterion.SingleValue);
+            });
     }
 
     [Fact]

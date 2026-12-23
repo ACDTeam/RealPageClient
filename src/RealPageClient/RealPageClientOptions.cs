@@ -15,10 +15,14 @@ public sealed class RealPageClientOptions
     /// </summary>
     public const string DefaultEndpoint = "https://api.realpage.com/os-lr/webservices/pricingandavailability/service.asmx";
 
-    /// <summary>
-    /// Gets or sets the API endpoint.
-    /// </summary>
+    /// <summary>The default RealPage Prospect Management API endpoint.</summary>
+    public const string DefaultProspectManagementEndpoint = "https://api.realpage.com/os-lr/webservices/prospectmanagement/service.asmx";
+
+    /// <summary>Gets or sets the Pricing and Availability API endpoint.</summary>
     public Uri Endpoint { get; set; } = new Uri(DefaultEndpoint);
+
+    /// <summary>Gets or sets the Prospect Management API endpoint used to retrieve unit inventory for vacancy.</summary>
+    public Uri ProspectManagementEndpoint { get; set; } = new Uri(DefaultProspectManagementEndpoint);
 
     /// <summary>
     /// Gets or sets the RealPage API key.

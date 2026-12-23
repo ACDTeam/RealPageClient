@@ -1,5 +1,6 @@
 using System.ServiceModel;
 using System.Xml;
+using global::Shane32.RealPageClient.Internal.ProspectManagement;
 using Microsoft.Extensions.Options;
 using PublicListCriterion = global::Shane32.RealPageClient.Models.ListCriterion;
 using PublicOptions = global::Shane32.RealPageClient.RealPageClientOptions;
@@ -35,21 +36,31 @@ internal sealed class ServiceSoapClientFactory
     public ServiceSoapClient CreateClient()
     {
         var options = _options.Value;
-        var securityMode = options.Endpoint.Scheme == Uri.UriSchemeHttps
+        return new ServiceSoapClient(CreateBinding(options.Endpoint, options.Timeout), new EndpointAddress(options.Endpoint));
+    }
+
+    public ProspectManagementSoapClient CreateProspectManagementClient()
+    {
+        var options = _options.Value;
+        var endpoint = options.ProspectManagementEndpoint;
+        return new ProspectManagementSoapClient(CreateBinding(endpoint, options.Timeout), new EndpointAddress(endpoint));
+    }
+
+    private static BasicHttpBinding CreateBinding(Uri endpoint, TimeSpan timeout)
+    {
+        var securityMode = endpoint.Scheme == Uri.UriSchemeHttps
             ? BasicHttpSecurityMode.Transport
             : BasicHttpSecurityMode.None;
-        var binding = new BasicHttpBinding(securityMode) {
+        return new BasicHttpBinding(securityMode) {
             AllowCookies = true,
-            CloseTimeout = options.Timeout,
+            CloseTimeout = timeout,
             MaxBufferSize = int.MaxValue,
             MaxReceivedMessageSize = int.MaxValue,
-            OpenTimeout = options.Timeout,
+            OpenTimeout = timeout,
             ReaderQuotas = XmlDictionaryReaderQuotas.Max,
-            ReceiveTimeout = options.Timeout,
-            SendTimeout = options.Timeout,
+            ReceiveTimeout = timeout,
+            SendTimeout = timeout,
         };
-        var client = new ServiceSoapClient(binding, new EndpointAddress(options.Endpoint));
-        return client;
     }
 
     public static UserAuthInfo CreateUserAuthInfo(int siteId, int pmcId)

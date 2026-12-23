@@ -76,7 +76,7 @@ public enum UnitListCriteriaName
     UnitNumber,
 
     /// <summary>
-    /// Limit the number of results returned.
+    /// Controls the RealPage result cap. Use <c>True</c> to enable it or <c>False</c> to disable it.
     /// </summary>
     LimitResults,
 }

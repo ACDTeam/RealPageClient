@@ -54,6 +54,7 @@ public sealed class RealPageClient
     /// <summary>
     /// Retrieves units listed by the Pricing and Availability API and matching the supplied criteria.
     /// </summary>
+    /// <remarks>The client sends <c>LimitResults=False</c> when the criteria omit that setting.</remarks>
     /// <param name="siteId">The site identifier, or <see langword="null"/> to use the configured default.</param>
     /// <param name="pmcId">The PMC identifier, or <see langword="null"/> to use the configured default.</param>
     /// <param name="criteria">Optional RealPage unit list criteria.</param>

@@ -106,6 +106,10 @@ Available criteria names include: `BuildingID`, `BuildingNumber`, `DateNeeded`,
 `LeaseTerm`, `NumberBathrooms`, `NumberBedrooms`, `PriceRangeID`, `UnitID`,
 `UnitNumber`, and `LimitResults`.
 
+`GetUnitListAsync` sends `LimitResults=False` by default so RealPage returns all
+available listings that match the criteria. Pass a `LimitResults` criterion with
+`SingleValue = "True"` to enable RealPage's listing cap. [RealPage GetUnitList documentation](https://developer.realpage.com/explore/api?id=faf5e354-1f3b-4383-b5e9-08d62549d3fe&name=GetUnitList)
+
 ### Property vacancy
 
 ```csharp
